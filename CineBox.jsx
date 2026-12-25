@@ -326,12 +326,53 @@ export default function App() {
   const [playerEpisode, setPlayerEpisode] = useState(null);
   const [playerTrailerKey, setPlayerTrailerKey] = useState(null);
   const [isLoadingTrailer, setIsLoadingTrailer] = useState(false);
+  const [activeServer, setActiveServer] = useState('trailer');
   const [isPlaying, setIsPlaying] = useState(true);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [subtitlesOn, setSubtitlesOn] = useState(false);
+  const [playerSettingsOpen, setPlayerSettingsOpen] = useState(false);
+  const [playerControlsVisible, setPlayerControlsVisible] = useState(true);
+  const [playerError, setPlayerError] = useState(false);
+  const videoRef = useRef(null);
+  const playerContainerRef = useRef(null);
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2600);
+  };
+
+  // Helper to resolve the active stream URL for custom/built-in servers
+  const activeServerUrl = useMemo(() => {
+    if (!playerItem) return null;
+    if (activeServer === 'trailer') {
+      return playerTrailerKey
+        ? `https://www.youtube.com/embed/${playerTrailerKey}?autoplay=1&rel=0&playsinline=1`
+        : null;
+    }
+    if (activeServer === 'direct') {
+      return (playerEpisode && playerEpisode.videoUrl) || playerItem.videoUrl;
+    }
+    const customSrc = sources.find((s) => s.id === activeServer && s.enabled && s.urlTemplate);
+    if (customSrc) {
+      const rawId = playerItem.id.replace(/^(tmdb-|jikan-anime-|jikan-manga-)/, '');
+      const mediaType = playerItem.type === 'series' ? 'tv' : 'movie';
+      return customSrc.urlTemplate
+        .replace('{id}', encodeURIComponent(rawId))
+        .replace('{type}', mediaType);
+    }
+    return null;
+  }, [activeServer, playerItem, playerEpisode, playerTrailerKey, sources]);
+
   const openPlayer = async (item, episode = null) => {
     setInfoModal(null);
     setPlayerItem(item);
     setPlayerEpisode(episode || (item.episodes && item.episodes[0]) || null);
     setPlayerTrailerKey(null);
+    setActiveServer(item.id && (item.id.startsWith('tmdb-') || item.id.startsWith('jikan-')) ? 'trailer' : 'direct');
     setIsPlaying(true);
     setPlayerError(false);
     setPlayerControlsVisible(true);
@@ -1277,14 +1318,22 @@ export default function App() {
           ref={playerContainerRef}
           className="fixed inset-0 z-[100] bg-black flex flex-col justify-center"
         >
-          {isLoadingTrailer ? (
+          {isLoadingTrailer && activeServer === 'trailer' ? (
             <div className="flex flex-col items-center justify-center gap-3 text-white">
               <div className="w-10 h-10 border-4 border-[#E50914] border-t-transparent rounded-full animate-spin" />
               <div className="text-sm font-semibold text-neutral-300">Loading stream from API...</div>
             </div>
-          ) : playerTrailerKey ? (
+          ) : activeServer === 'trailer' && playerTrailerKey ? (
             <iframe
-              src={`https://www.youtube.com/embed/${playerTrailerKey}?autoplay=1&rel=0&playsinline=1`}
+              src={activeServerUrl}
+              title={playerItem.title}
+              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+              allowFullScreen
+              className="w-full h-full border-0 bg-black"
+            />
+          ) : activeServer !== 'direct' && activeServer !== 'trailer' && activeServerUrl ? (
+            <iframe
+              src={activeServerUrl}
               title={playerItem.title}
               allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
               allowFullScreen
@@ -1349,34 +1398,69 @@ export default function App() {
           {playerControlsVisible && (
             <div
               style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}
-              className="absolute top-0 inset-x-0 px-5 pb-5 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent z-30"
+              className="absolute top-0 inset-x-0 px-5 pb-5 flex flex-col gap-3 bg-gradient-to-b from-black/85 to-transparent z-30"
             >
-              <div className="flex items-center gap-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={closePlayer}
+                    className="liquid-glass-pill p-2 rounded-full text-white hover:bg-white/25 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <div>
+                    <div className="font-bold text-sm sm:text-base">{playerItem.title}</div>
+                    {playerEpisode && <div className="text-xs text-neutral-300">{playerEpisode.title}</div>}
+                  </div>
+                </div>
                 <button
                   onClick={closePlayer}
                   className="liquid-glass-pill p-2 rounded-full text-white hover:bg-white/25 cursor-pointer"
                 >
-                  <ChevronLeft className="w-5 h-5" />
+                  <X className="w-5 h-5" />
                 </button>
-                <div>
-                  <div className="font-bold text-sm sm:text-base">{playerItem.title}</div>
-                  {playerEpisode && <div className="text-xs text-neutral-300">{playerEpisode.title}</div>}
-                </div>
               </div>
-              <button
-                onClick={closePlayer}
-                className="liquid-glass-pill p-2 rounded-full text-white hover:bg-white/25 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-          )}
 
-          {/* Subtitles Preview */}
-          {!playerTrailerKey && !isLoadingTrailer && subtitlesOn && (
-            <div className="absolute bottom-24 inset-x-0 flex justify-center pointer-events-none px-4 z-10">
-              <div className="liquid-glass px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-white">
-                [Subtitles enabled for {playerItem.title}]
+              {/* Multi-Server Switcher Bar */}
+              <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide pb-1">
+                <span className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider flex-shrink-0">
+                  Server:
+                </span>
+                <button
+                  onClick={() => setActiveServer('trailer')}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold flex-shrink-0 transition-all cursor-pointer ${
+                    activeServer === 'trailer'
+                      ? 'bg-[#E50914] text-white'
+                      : 'liquid-glass-pill text-neutral-200 hover:bg-white/20'
+                  }`}
+                >
+                  Official Trailer
+                </button>
+                <button
+                  onClick={() => setActiveServer('direct')}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold flex-shrink-0 transition-all cursor-pointer ${
+                    activeServer === 'direct'
+                      ? 'bg-[#E50914] text-white'
+                      : 'liquid-glass-pill text-neutral-200 hover:bg-white/20'
+                  }`}
+                >
+                  Direct MP4
+                </button>
+                {sources
+                  .filter((s) => s.enabled && s.urlTemplate)
+                  .map((src) => (
+                    <button
+                      key={src.id}
+                      onClick={() => setActiveServer(src.id)}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold flex-shrink-0 transition-all cursor-pointer ${
+                        activeServer === src.id
+                          ? 'bg-[#E50914] text-white'
+                          : 'liquid-glass-pill text-neutral-200 hover:bg-white/20'
+                      }`}
+                    >
+                      {src.name}
+                    </button>
+                  ))}
               </div>
             </div>
           )}
