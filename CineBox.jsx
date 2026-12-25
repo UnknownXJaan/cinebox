@@ -314,6 +314,13 @@ export default function App() {
   );
   const [newSourceName, setNewSourceName] = useState('');
   const [newSourceType, setNewSourceType] = useState('Archive (.rar/.cbz)');
+  const [newTitle, setNewTitle] = useState('');
+  const [newType, setNewType] = useState('movie');
+  const [newYear, setNewYear] = useState(2026);
+  const [newVideoUrl, setNewVideoUrl] = useState('');
+  const [newThumbnail, setNewThumbnail] = useState('');
+  const [newGenres, setNewGenres] = useState('');
+  const [newSynopsis, setNewSynopsis] = useState('');
   const [watchedEpisodes, setWatchedEpisodes] = useState(() => loadStorage('cinebox_watched_eps', []));
   const [playerItem, setPlayerItem] = useState(null);
   const [playerEpisode, setPlayerEpisode] = useState(null);
@@ -324,6 +331,8 @@ export default function App() {
   const [playbackRate, setPlaybackRate] = useState(1);
   const [subtitlesOn, setSubtitlesOn] = useState(false);
   const [playerSettingsOpen, setPlayerSettingsOpen] = useState(false);
+  const [playerControlsVisible, setPlayerControlsVisible] = useState(true);
+  const [playerError, setPlayerError] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const videoRef = useRef(null);
   const playerContainerRef = useRef(null);
@@ -571,6 +580,8 @@ export default function App() {
     setPlayerItem(item);
     setPlayerEpisode(episode || (item.episodes && item.episodes[0]) || null);
     setIsPlaying(true);
+    setPlayerError(false);
+    setPlayerControlsVisible(true);
     setPlaybackRate(1);
     setPlayerSettingsOpen(false);
   };
@@ -1229,53 +1240,93 @@ export default function App() {
 
       {/* FULLSCREEN HTML5 VIDEO PLAYER */}
       {playerItem && (
-        <div ref={playerContainerRef} className="fixed inset-0 z-[100] bg-black flex flex-col justify-center">
+        <div
+          ref={playerContainerRef}
+          className="fixed inset-0 z-[100] bg-black flex flex-col justify-center"
+        >
           <video
             ref={videoRef}
             src={(playerEpisode && playerEpisode.videoUrl) || playerItem.videoUrl}
             poster={playerItem.backdrop || playerItem.thumbnail}
             autoPlay
             playsInline
-            preload="auto"
-            crossOrigin="anonymous"
+            preload="metadata"
             muted={isMuted}
-            onClick={togglePlayPause}
-            onPlay={() => setIsPlaying(true)}
+            onClick={() => setPlayerControlsVisible((v) => !v)}
+            onPlay={() => {
+              setIsPlaying(true);
+              setPlayerError(false);
+            }}
             onPause={() => setIsPlaying(false)}
-            onError={() => showToast('Stream unavailable on this device. Try another source or URL.')}
+            onError={() => {
+              setPlayerError(true);
+              showToast('Stream could not play inside WebView.');
+            }}
             onTimeUpdate={() => setCurrentTime(videoRef.current?.currentTime || 0)}
             onLoadedMetadata={() => setDuration(videoRef.current?.duration || 0)}
             className="w-full h-full object-contain cursor-pointer bg-black"
           />
 
+          {/* Error Fallback Overlay */}
+          {playerError && (
+            <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/80 px-6 text-center space-y-4">
+              <div className="text-lg font-bold text-white">Couldn&apos;t play this video</div>
+              <p className="text-xs text-neutral-300 max-w-xs">
+                Android WebView couldn&apos;t load the remote stream. Check your internet connection or open it in your phone&apos;s browser/player.
+              </p>
+              <div className="flex gap-3">
+                <button
+                  onClick={() => {
+                    setPlayerError(false);
+                    videoRef.current?.load();
+                    videoRef.current?.play().catch(() => {});
+                  }}
+                  className="bg-white text-black font-bold text-xs px-5 py-2.5 rounded-full cursor-pointer"
+                >
+                  Retry
+                </button>
+                <a
+                  href={(playerEpisode && playerEpisode.videoUrl) || playerItem.videoUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="liquid-glass-pill text-white font-bold text-xs px-5 py-2.5 rounded-full"
+                >
+                  Open Externally
+                </a>
+              </div>
+            </div>
+          )}
+
           {/* Top Bar */}
-          <div
-            style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}
-            className="absolute top-0 inset-x-0 px-5 pb-5 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent"
-          >
-            <div className="flex items-center gap-3">
+          {playerControlsVisible && (
+            <div
+              style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}
+              className="absolute top-0 inset-x-0 px-5 pb-5 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent z-30"
+            >
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={closePlayer}
+                  className="liquid-glass-pill p-2 rounded-full text-white hover:bg-white/25 cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <div>
+                  <div className="font-bold text-sm sm:text-base">{playerItem.title}</div>
+                  {playerEpisode && <div className="text-xs text-neutral-300">{playerEpisode.title}</div>}
+                </div>
+              </div>
               <button
                 onClick={closePlayer}
                 className="liquid-glass-pill p-2 rounded-full text-white hover:bg-white/25 cursor-pointer"
               >
-                <ChevronLeft className="w-5 h-5" />
+                <X className="w-5 h-5" />
               </button>
-              <div>
-                <div className="font-bold text-sm sm:text-base">{playerItem.title}</div>
-                {playerEpisode && <div className="text-xs text-neutral-300">{playerEpisode.title}</div>}
-              </div>
             </div>
-            <button
-              onClick={closePlayer}
-              className="liquid-glass-pill p-2 rounded-full text-white hover:bg-white/25 cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+          )}
 
           {/* Subtitles Preview */}
           {subtitlesOn && (
-            <div className="absolute bottom-24 inset-x-0 flex justify-center pointer-events-none px-4">
+            <div className="absolute bottom-24 inset-x-0 flex justify-center pointer-events-none px-4 z-10">
               <div className="liquid-glass px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-white">
                 [Subtitles enabled for {playerItem.title}]
               </div>
@@ -1283,74 +1334,76 @@ export default function App() {
           )}
 
           {/* Floating Liquid Glass Controls Dock */}
-          <div className="absolute bottom-5 inset-x-4 sm:inset-x-10 liquid-glass rounded-2xl p-3 sm:p-4 space-y-2">
-            <input
-              type="range"
-              min={0}
-              max={duration || 100}
-              value={currentTime}
-              onChange={(e) => {
-                const t = Number(e.target.value);
-                if (videoRef.current) videoRef.current.currentTime = t;
-                setCurrentTime(t);
-              }}
-              className="w-full accent-[#E50914] h-1.5 cursor-pointer"
-            />
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 sm:gap-3">
-                <button onClick={togglePlayPause} className="p-1.5 hover:bg-white/15 rounded-full cursor-pointer">
-                  {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 fill-current" />}
-                </button>
-                <button onClick={toggleMute} className="p-1.5 hover:bg-white/15 rounded-full cursor-pointer">
-                  {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
-                </button>
-                <span className="text-xs text-neutral-300 tabular-nums">
-                  {formatTime(currentTime)} / {formatTime(duration)}
-                </span>
-              </div>
+          {playerControlsVisible && (
+            <div className="absolute bottom-5 inset-x-4 sm:inset-x-10 liquid-glass rounded-2xl p-3 sm:p-4 space-y-2 z-30">
+              <input
+                type="range"
+                min={0}
+                max={duration || 100}
+                value={currentTime}
+                onChange={(e) => {
+                  const t = Number(e.target.value);
+                  if (videoRef.current) videoRef.current.currentTime = t;
+                  setCurrentTime(t);
+                }}
+                className="w-full accent-[#E50914] h-1.5 cursor-pointer"
+              />
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 sm:gap-3">
+                  <button onClick={togglePlayPause} className="p-1.5 hover:bg-white/15 rounded-full cursor-pointer">
+                    {isPlaying ? <Pause className="w-5 h-5" /> : <Play className="w-5 h-5 fill-current" />}
+                  </button>
+                  <button onClick={toggleMute} className="p-1.5 hover:bg-white/15 rounded-full cursor-pointer">
+                    {isMuted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+                  </button>
+                  <span className="text-xs text-neutral-300 tabular-nums">
+                    {formatTime(currentTime)} / {formatTime(duration)}
+                  </span>
+                </div>
 
-              <div className="flex items-center gap-2 relative">
-                <button
-                  onClick={() => setSubtitlesOn((s) => !s)}
-                  className={`p-1.5 rounded-full cursor-pointer ${
-                    subtitlesOn ? 'text-[#E50914] bg-white/15' : 'hover:bg-white/15'
-                  }`}
-                  title="Subtitles"
-                >
-                  <Subtitles className="w-5 h-5" />
-                </button>
-                <button
-                  onClick={() => setPlayerSettingsOpen((v) => !v)}
-                  className="p-1.5 hover:bg-white/15 rounded-full cursor-pointer"
-                  title="Speed"
-                >
-                  <Settings className="w-5 h-5" />
-                </button>
-                {playerSettingsOpen && (
-                  <div className="absolute bottom-11 right-8 liquid-glass-dark rounded-xl p-2 flex flex-col gap-1 min-w-[110px]">
-                    {[0.75, 1, 1.25, 1.5, 2].map((rate) => (
-                      <button
-                        key={rate}
-                        onClick={() => {
-                          if (videoRef.current) videoRef.current.playbackRate = rate;
-                          setPlaybackRate(rate);
-                          setPlayerSettingsOpen(false);
-                        }}
-                        className={`text-xs px-3 py-1.5 rounded-lg text-left cursor-pointer ${
-                          playbackRate === rate ? 'bg-[#E50914] text-white font-bold' : 'hover:bg-white/15'
-                        }`}
-                      >
-                        {rate}x Speed
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <button onClick={toggleFullscreen} className="p-1.5 hover:bg-white/15 rounded-full cursor-pointer">
-                  {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
-                </button>
+                <div className="flex items-center gap-2 relative">
+                  <button
+                    onClick={() => setSubtitlesOn((s) => !s)}
+                    className={`p-1.5 rounded-full cursor-pointer ${
+                      subtitlesOn ? 'text-[#E50914] bg-white/15' : 'hover:bg-white/15'
+                    }`}
+                    title="Subtitles"
+                  >
+                    <Subtitles className="w-5 h-5" />
+                  </button>
+                  <button
+                    onClick={() => setPlayerSettingsOpen((v) => !v)}
+                    className="p-1.5 hover:bg-white/15 rounded-full cursor-pointer"
+                    title="Speed"
+                  >
+                    <Settings className="w-5 h-5" />
+                  </button>
+                  {playerSettingsOpen && (
+                    <div className="absolute bottom-11 right-8 liquid-glass-dark rounded-xl p-2 flex flex-col gap-1 min-w-[110px]">
+                      {[0.75, 1, 1.25, 1.5, 2].map((rate) => (
+                        <button
+                          key={rate}
+                          onClick={() => {
+                            if (videoRef.current) videoRef.current.playbackRate = rate;
+                            setPlaybackRate(rate);
+                            setPlayerSettingsOpen(false);
+                          }}
+                          className={`text-xs px-3 py-1.5 rounded-lg text-left cursor-pointer ${
+                            playbackRate === rate ? 'bg-[#E50914] text-white font-bold' : 'hover:bg-white/15'
+                          }`}
+                        >
+                          {rate}x Speed
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <button onClick={toggleFullscreen} className="p-1.5 hover:bg-white/15 rounded-full cursor-pointer">
+                    {isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
