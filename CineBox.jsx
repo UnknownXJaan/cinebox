@@ -1233,17 +1233,26 @@ export default function App() {
           <video
             ref={videoRef}
             src={(playerEpisode && playerEpisode.videoUrl) || playerItem.videoUrl}
+            poster={playerItem.backdrop || playerItem.thumbnail}
             autoPlay
             playsInline
+            preload="auto"
+            crossOrigin="anonymous"
             muted={isMuted}
             onClick={togglePlayPause}
+            onPlay={() => setIsPlaying(true)}
+            onPause={() => setIsPlaying(false)}
+            onError={() => showToast('Stream unavailable on this device. Try another source or URL.')}
             onTimeUpdate={() => setCurrentTime(videoRef.current?.currentTime || 0)}
             onLoadedMetadata={() => setDuration(videoRef.current?.duration || 0)}
-            className="w-full h-full object-contain cursor-pointer"
+            className="w-full h-full object-contain cursor-pointer bg-black"
           />
 
           {/* Top Bar */}
-          <div className="absolute top-0 inset-x-0 p-5 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent">
+          <div
+            style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}
+            className="absolute top-0 inset-x-0 px-5 pb-5 flex items-center justify-between bg-gradient-to-b from-black/80 to-transparent"
+          >
             <div className="flex items-center gap-3">
               <button
                 onClick={closePlayer}
