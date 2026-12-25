@@ -324,23 +324,76 @@ export default function App() {
   const [watchedEpisodes, setWatchedEpisodes] = useState(() => loadStorage('cinebox_watched_eps', []));
   const [playerItem, setPlayerItem] = useState(null);
   const [playerEpisode, setPlayerEpisode] = useState(null);
+  const [playerTrailerKey, setPlayerTrailerKey] = useState(null);
+  const [isLoadingTrailer, setIsLoadingTrailer] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
-  const [isMuted, setIsMuted] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [playbackRate, setPlaybackRate] = useState(1);
-  const [subtitlesOn, setSubtitlesOn] = useState(false);
-  const [playerSettingsOpen, setPlayerSettingsOpen] = useState(false);
-  const [playerControlsVisible, setPlayerControlsVisible] = useState(true);
-  const [playerError, setPlayerError] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const videoRef = useRef(null);
-  const playerContainerRef = useRef(null);
+  const openPlayer = async (item, episode = null) => {
+    setInfoModal(null);
+    setPlayerItem(item);
+    setPlayerEpisode(episode || (item.episodes && item.episodes[0]) || null);
+    setPlayerTrailerKey(null);
+    setIsPlaying(true);
+    setPlayerError(false);
+    setPlayerControlsVisible(true);
+    setPlaybackRate(1);
+    setPlayerSettingsOpen(false);
 
-  // Toast helper
-  const showToast = (msg) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2800);
+    // Fetch real official trailer from TMDB API
+    if (item.id && item.id.startsWith('tmdb-') && tmdbApiKey.trim()) {
+      const tmdbId = item.id.replace('tmdb-', '');
+      const mediaType = item.type === 'series' ? 'tv' : 'movie';
+      setIsLoadingTrailer(true);
+      try {
+        const res = await fetch(
+          `https://api.themoviedb.org/3/${mediaType}/${tmdbId}/videos?api_key=${encodeURIComponent(tmdbApiKey.trim())}`
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const trailer =
+            (data.results || []).find((v) => v.site === 'YouTube' && v.type === 'Trailer') ||
+            (data.results || []).find((v) => v.site === 'YouTube');
+          if (trailer?.key) {
+            setPlayerTrailerKey(trailer.key);
+          }
+        }
+      } catch {
+        // Fallback to direct videoUrl
+      } finally {
+        setIsLoadingTrailer(false);
+      }
+      return;
+    }
+
+    // Fetch real official trailer from Jikan (MyAnimeList) API
+    if (item.id && item.id.startsWith('jikan-anime-')) {
+      const malId = item.id.replace('jikan-anime-', '');
+      setIsLoadingTrailer(true);
+      try {
+        const res = await fetch(`https://api.jikan.moe/v4/anime/${malId}`);
+        if (res.ok) {
+          const data = await res.json();
+          const ytId = data?.data?.trailer?.youtube_id;
+          if (ytId) {
+            setPlayerTrailerKey(ytId);
+          }
+        }
+      } catch {
+        // Fallback to direct videoUrl
+      } finally {
+        setIsLoadingTrailer(false);
+      }
+    }
+  };
+
+  const closePlayer = () => {
+    if (playerItem && duration > 0 && currentTime > 2) {
+      const pct = Math.min(98, Math.round((currentTime / duration) * 100));
+      setContinueWatching((prev) => ({ ...prev, [playerItem.id]: pct }));
+    }
+    setPlayerItem(null);
+    setPlayerEpisode(null);
+    setPlayerTrailerKey(null);
+    setIsLoadingTrailer(false);
   };
 
   // Scroll listener for navbar transition
@@ -573,26 +626,6 @@ export default function App() {
       showToast(`Queued "${item.title}" for offline viewing`);
       return [{ id: item.id, title: item.title, thumbnail: item.thumbnail, duration: item.duration }, ...prev];
     });
-  };
-
-  const openPlayer = (item, episode = null) => {
-    setInfoModal(null);
-    setPlayerItem(item);
-    setPlayerEpisode(episode || (item.episodes && item.episodes[0]) || null);
-    setIsPlaying(true);
-    setPlayerError(false);
-    setPlayerControlsVisible(true);
-    setPlaybackRate(1);
-    setPlayerSettingsOpen(false);
-  };
-
-  const closePlayer = () => {
-    if (playerItem && duration > 0 && currentTime > 2) {
-      const pct = Math.min(98, Math.round((currentTime / duration) * 100));
-      setContinueWatching((prev) => ({ ...prev, [playerItem.id]: pct }));
-    }
-    setPlayerItem(null);
-    setPlayerEpisode(null);
   };
 
   const handleAddMedia = (e) => {
@@ -1244,31 +1277,46 @@ export default function App() {
           ref={playerContainerRef}
           className="fixed inset-0 z-[100] bg-black flex flex-col justify-center"
         >
-          <video
-            ref={videoRef}
-            src={(playerEpisode && playerEpisode.videoUrl) || playerItem.videoUrl}
-            poster={playerItem.backdrop || playerItem.thumbnail}
-            autoPlay
-            playsInline
-            preload="metadata"
-            muted={isMuted}
-            onClick={() => setPlayerControlsVisible((v) => !v)}
-            onPlay={() => {
-              setIsPlaying(true);
-              setPlayerError(false);
-            }}
-            onPause={() => setIsPlaying(false)}
-            onError={() => {
-              setPlayerError(true);
-              showToast('Stream could not play inside WebView.');
-            }}
-            onTimeUpdate={() => setCurrentTime(videoRef.current?.currentTime || 0)}
-            onLoadedMetadata={() => setDuration(videoRef.current?.duration || 0)}
-            className="w-full h-full object-contain cursor-pointer bg-black"
-          />
+          {isLoadingTrailer ? (
+            <div className="flex flex-col items-center justify-center gap-3 text-white">
+              <div className="w-10 h-10 border-4 border-[#E50914] border-t-transparent rounded-full animate-spin" />
+              <div className="text-sm font-semibold text-neutral-300">Loading stream from API...</div>
+            </div>
+          ) : playerTrailerKey ? (
+            <iframe
+              src={`https://www.youtube.com/embed/${playerTrailerKey}?autoplay=1&rel=0&playsinline=1`}
+              title={playerItem.title}
+              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+              allowFullScreen
+              className="w-full h-full border-0 bg-black"
+            />
+          ) : (
+            <video
+              ref={videoRef}
+              src={(playerEpisode && playerEpisode.videoUrl) || playerItem.videoUrl}
+              poster={playerItem.backdrop || playerItem.thumbnail}
+              autoPlay
+              playsInline
+              preload="metadata"
+              muted={isMuted}
+              onClick={() => setPlayerControlsVisible((v) => !v)}
+              onPlay={() => {
+                setIsPlaying(true);
+                setPlayerError(false);
+              }}
+              onPause={() => setIsPlaying(false)}
+              onError={() => {
+                setPlayerError(true);
+                showToast('Stream could not play inside WebView.');
+              }}
+              onTimeUpdate={() => setCurrentTime(videoRef.current?.currentTime || 0)}
+              onLoadedMetadata={() => setDuration(videoRef.current?.duration || 0)}
+              className="w-full h-full object-contain cursor-pointer bg-black"
+            />
+          )}
 
           {/* Error Fallback Overlay */}
-          {playerError && (
+          {!playerTrailerKey && !isLoadingTrailer && playerError && (
             <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/80 px-6 text-center space-y-4">
               <div className="text-lg font-bold text-white">Couldn&apos;t play this video</div>
               <p className="text-xs text-neutral-300 max-w-xs">
@@ -1325,7 +1373,7 @@ export default function App() {
           )}
 
           {/* Subtitles Preview */}
-          {subtitlesOn && (
+          {!playerTrailerKey && !isLoadingTrailer && subtitlesOn && (
             <div className="absolute bottom-24 inset-x-0 flex justify-center pointer-events-none px-4 z-10">
               <div className="liquid-glass px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-white">
                 [Subtitles enabled for {playerItem.title}]
@@ -1334,7 +1382,7 @@ export default function App() {
           )}
 
           {/* Floating Liquid Glass Controls Dock */}
-          {playerControlsVisible && (
+          {!playerTrailerKey && !isLoadingTrailer && playerControlsVisible && (
             <div className="absolute bottom-5 inset-x-4 sm:inset-x-10 liquid-glass rounded-2xl p-3 sm:p-4 space-y-2 z-30">
               <input
                 type="range"
