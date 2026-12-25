@@ -341,6 +341,24 @@ export default function App() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Auto-rotate to landscape when video player opens, unlock when closed
+  useEffect(() => {
+    if (playerItem) {
+      try {
+        playerContainerRef.current?.requestFullscreen?.().catch(() => {});
+        screen.orientation?.lock?.('landscape').catch(() => {});
+      } catch {
+        // Ignore on unsupported devices
+      }
+    } else {
+      try {
+        screen.orientation?.unlock?.();
+      } catch {
+        // Ignore on unsupported devices
+      }
+    }
+  }, [playerItem]);
+
   // Persist to localStorage
   useEffect(() => saveStorage('cinebox_library', library), [library]);
   useEffect(() => saveStorage('cinebox_mylist', myList), [myList]);
@@ -770,7 +788,8 @@ export default function App() {
 
       {/* STICKY LIQUID GLASS NAVBAR */}
       <header
-        className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 px-4 sm:px-8 md:px-12 py-3 flex items-center justify-between ${
+        style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
+        className={`fixed top-0 inset-x-0 z-50 transition-all duration-300 px-4 sm:px-8 md:px-12 pb-3 flex items-center justify-between ${
           isScrolled ? 'liquid-glass border-x-0 border-t-0' : 'bg-gradient-to-b from-black/80 via-black/40 to-transparent'
         }`}
       >
@@ -918,7 +937,10 @@ export default function App() {
 
       {/* Mobile Dropdown Nav */}
       {mobileMenuOpen && (
-        <div className="fixed top-16 right-4 z-50 w-48 liquid-glass-dark rounded-2xl p-2 flex flex-col gap-1 md:hidden">
+        <div
+          style={{ top: 'calc(3.75rem + env(safe-area-inset-top))' }}
+          className="fixed right-4 z-50 w-48 liquid-glass-dark rounded-2xl p-2 flex flex-col gap-1 md:hidden"
+        >
           {[
             { id: 'home', label: 'Home' },
             { id: 'anime', label: 'Anime' },
@@ -1008,7 +1030,10 @@ export default function App() {
       )}
 
       {/* MAIN CONTENT ROWS */}
-      <main className={activeNav === 'home' && !searchQuery.trim() ? 'relative z-10 -mt-8 pb-20' : 'pt-24 pb-20'}>
+      <main
+        style={{ paddingBottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
+        className={activeNav === 'home' && !searchQuery.trim() ? 'relative z-10 -mt-8' : 'pt-28'}
+      >
         {searchQuery.trim() ? (
           <section className="px-4 sm:px-8 md:px-12">
             <h2 className="text-xl font-bold mb-5">
