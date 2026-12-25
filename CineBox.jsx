@@ -32,12 +32,12 @@ import {
 
 // Royalty-free sample video streams (HTML5 MP4)
 const SAMPLE_VIDEOS = {
-  sintel: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4',
-  bigBuck: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-  elephants: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
-  tears: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
-  forBigger: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-  subaru: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackSeeTheWorld.mp4',
+  sintel: 'https://media.w3.org/2010/05/sintel/trailer.mp4',
+  bigBuck: 'https://media.w3.org/2010/05/bunny/movie.mp4',
+  elephants: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+  tears: 'https://media.w3.org/2010/05/sintel/trailer.mp4',
+  forBigger: 'https://media.w3.org/2010/05/bunny/trailer.mp4',
+  subaru: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
 };
 
 const INITIAL_LIBRARY = [
