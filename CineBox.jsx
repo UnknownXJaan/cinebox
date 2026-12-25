@@ -444,6 +444,61 @@ export default function App() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  // Handle Android hardware/gesture back button via browser history
+  const hasOverlayOpen = Boolean(
+    playerItem ||
+      infoModal ||
+      addMediaOpen ||
+      downloadsOpen ||
+      sourcesOpen ||
+      tmdbSettingsOpen ||
+      apkGuideOpen ||
+      pcGuideOpen ||
+      mobileMenuOpen
+  );
+
+  useEffect(() => {
+    if (hasOverlayOpen) {
+      window.history.pushState({ cineboxOverlay: true }, '');
+    }
+  }, [hasOverlayOpen]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      if (playerItem) {
+        closePlayer();
+      } else if (infoModal) {
+        setInfoModal(null);
+      } else if (addMediaOpen) {
+        setAddMediaOpen(false);
+      } else if (downloadsOpen) {
+        setDownloadsOpen(false);
+      } else if (sourcesOpen) {
+        setSourcesOpen(false);
+      } else if (tmdbSettingsOpen) {
+        setTmdbSettingsOpen(false);
+      } else if (apkGuideOpen) {
+        setApkGuideOpen(false);
+      } else if (pcGuideOpen) {
+        setPcGuideOpen(false);
+      } else if (mobileMenuOpen) {
+        setMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [
+    playerItem,
+    infoModal,
+    addMediaOpen,
+    downloadsOpen,
+    sourcesOpen,
+    tmdbSettingsOpen,
+    apkGuideOpen,
+    pcGuideOpen,
+    mobileMenuOpen,
+  ]);
+
   // Auto-rotate to landscape when video player opens, unlock when closed
   useEffect(() => {
     if (playerItem) {
