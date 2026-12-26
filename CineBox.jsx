@@ -233,7 +233,15 @@ export default function App() {
   const [edgeSwipeX, setEdgeSwipeX] = useState(0);
   const [sheetDragY, setSheetDragY] = useState(0);
   const [seekFeedback, setSeekFeedback] = useState(null); // { dir: 'left' | 'right', text: string }
-  const gestureRef = useRef({ startX: 0, startY: 0, isEdge: false, startTime: 0, lastTap: 0, lastTapSide: null });
+  const gestureRef = useRef({
+    startX: 0,
+    startY: 0,
+    dx: 0,
+    isEdge: false,
+    startTime: 0,
+    lastTap: 0,
+    lastTapSide: null,
+  });
 
   const videoRef = useRef(null);
   const playerContainerRef = useRef(null);
@@ -544,11 +552,12 @@ export default function App() {
   const onAppTouchStart = (e) => {
     const touch = e.touches[0];
     if (!touch) return;
-    const isLeftEdge = touch.clientX <= 36;
+    const isLeftEdge = touch.clientX <= 44;
     gestureRef.current = {
       ...gestureRef.current,
       startX: touch.clientX,
       startY: touch.clientY,
+      dx: 0,
       isEdge: isLeftEdge,
       startTime: Date.now(),
     };
@@ -560,16 +569,23 @@ export default function App() {
     if (!touch) return;
     const dx = Math.max(0, touch.clientX - gestureRef.current.startX);
     const dy = Math.abs(touch.clientY - gestureRef.current.startY);
-    if (dx > dy && dx < 140) {
-      setEdgeSwipeX(dx);
+    if (dx > 8 && dx > dy * 1.2) {
+      gestureRef.current.dx = dx;
+      setEdgeSwipeX(Math.min(dx, 140));
+    } else if (dy > dx * 1.5) {
+      // User is scrolling vertically—cancel edge swipe
+      gestureRef.current.isEdge = false;
+      gestureRef.current.dx = 0;
+      setEdgeSwipeX(0);
     }
   };
 
   const onAppTouchEnd = () => {
-    if (gestureRef.current.isEdge && edgeSwipeX > 75) {
+    if (gestureRef.current.isEdge && gestureRef.current.dx > 60) {
       handleGlobalBack();
     }
     gestureRef.current.isEdge = false;
+    gestureRef.current.dx = 0;
     setEdgeSwipeX(0);
   };
 
@@ -750,10 +766,17 @@ export default function App() {
       onTouchStart={onAppTouchStart}
       onTouchMove={onAppTouchMove}
       onTouchEnd={onAppTouchEnd}
-      className="min-h-screen bg-black text-white font-sans select-none overflow-x-hidden overscroll-none"
+      className="min-h-screen bg-black text-white font-sans overflow-x-clip"
     >
       <style>{`
-        html, body { overscroll-behavior: none; touch-action: pan-y; }
+        html, body {
+          margin: 0;
+          padding: 0;
+          background: #000;
+          overflow-y: auto;
+          overflow-x: hidden;
+          -webkit-overflow-scrolling: touch;
+        }
         .scrollbar-hide::-webkit-scrollbar { display: none; }
         .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
       `}</style>
